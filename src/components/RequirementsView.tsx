@@ -1181,7 +1181,7 @@ export function RequirementsView({
                       <div className="card-foil-clip">
                         <span className={`corner-ribbon ribbon-${req.priority}`}>{PRIO_LABEL[req.priority]}</span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, position: 'relative', zIndex: 2, paddingLeft: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, position: 'relative', zIndex: 2, paddingLeft: 22 }}>
                         {req.code ? <span className="req-code">{req.code}</span> : <span />}
                         <button
                           type="button"
