@@ -3237,8 +3237,8 @@ body.is-reordering {
   align-items: center;
 }
 
-/* Spring-driven 3D Card Rotator */
-.holo-rotator {
+/* Spring-driven 3D Tilt Layer (zero transition lag) */
+.holo-tilt-layer {
   --rx: 0deg;
   --ry: 0deg;
   --px: 50%;
@@ -3254,17 +3254,26 @@ body.is-reordering {
   transform-style: preserve-3d;
   transform: rotateX(var(--rx)) rotateY(var(--ry));
   transition: scale 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.holo-bay.is-hovered .holo-tilt-layer {
+  scale: 1.03;
+}
+
+/* True Bidirectional 0deg <-> 180deg 3D Flip Layer */
+.holo-flip-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateY(0deg);
+  transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
   user-select: none;
 }
 
-.holo-bay.is-hovered .holo-rotator {
-  scale: 1.03;
-}
-
-.holo-rotator.is-flipped {
-  transform: rotateX(var(--rx)) rotateY(calc(180deg + var(--ry)));
-  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1), scale 0.25s ease;
+.holo-flip-layer.is-flipped {
+  transform: rotateY(180deg);
 }
 
 .holo-face {
@@ -3804,81 +3813,166 @@ body.is-reordering {
   opacity: 1;
 }
 
-/* Engraved Brass Pedestal + Bay Action Controls */
-.holo-pedestal-base {
-  margin-top: 8px;
-  width: 100%;
-  max-width: 288px;
-  padding: 9px 10px 10px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #24211d 0%, #141311 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65);
-  display: flex;
-  flex-direction: column;
+/* Minimal Engraved Brass Plaque ONLY (NO.001 · YYYY-MM-DD) */
+.holo-plaque-only {
+  margin-top: 6px;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  padding: 4px 14px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #8a6418 0%, #e4b747 50%, #8a6418 100%);
+  color: #1c1304;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 248, 210, 0.68);
 }
 
-.holo-brass-plaque {
-  display: inline-flex;
+/* Rank Rule Legend Strip in Gallery Header */
+.holo-rank-legend {
+  display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 11px;
-  border-radius: 3px;
-  background: linear-gradient(90deg, #8a6418 0%, #e0b243 50%, #8a6418 100%);
-  color: #1c1304;
-  font-size: 0.63rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  box-shadow: inset 0 1px 0 rgba(255, 245, 200, 0.6);
+  flex-wrap: wrap;
+  margin-top: 12px;
 }
 
-.holo-plaque-tag {
-  padding: 0 5px;
-  border-radius: 2px;
-  background: rgba(28, 19, 4, 0.22);
-}
-
-.holo-bay-actions {
-  width: 100%;
-  display: flex;
-  gap: 5px;
-}
-
-.holo-bay-btn {
-  flex: 1;
+.holo-rank-legend-ico {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 4px;
-  height: 27px;
-  padding: 0 7px;
-  border-radius: 6px;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
+  color: rgba(250, 248, 243, 0.58);
   font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(250, 248, 243, 0.82);
-  cursor: pointer;
-  transition: all 0.14s ease;
-  white-space: nowrap;
 }
 
-.holo-bay-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+.holo-rank-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(250, 248, 243, 0.74);
+  font-size: 0.7rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.holo-rank-chip:hover {
+  border-color: rgba(255, 255, 255, 0.28);
   color: #fff;
 }
 
-.holo-bay-btn.primary {
-  background: linear-gradient(135deg, rgba(234, 185, 54, 0.28), rgba(184, 134, 11, 0.22));
-  border-color: rgba(248, 220, 118, 0.45);
-  color: #f8dc76;
+.holo-rank-chip.active {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
 }
 
-.holo-bay-btn.icon-only {
-  flex: 0 0 28px;
+.holo-rank-chip em {
+  font-style: normal;
+  font-size: 0.64rem;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.holo-rank-chip.rank-SSS strong { color: #fde047; }
+.holo-rank-chip.rank-SSS.active { border-color: rgba(253, 224, 71, 0.65); background: rgba(234, 179, 8, 0.22); }
+.holo-rank-chip.rank-SS strong { color: #fb923c; }
+.holo-rank-chip.rank-SS.active { border-color: rgba(251, 146, 60, 0.6); background: rgba(234, 88, 12, 0.2); }
+.holo-rank-chip.rank-S strong { color: #e2e8f0; }
+.holo-rank-chip.rank-A strong { color: #c4b5fd; }
+.holo-rank-chip.rank-B strong { color: #a8a29e; }
+
+/* Card Face Rarity Badge (SSS / SS / S / A / B) */
+.holo-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.holo-rank-letters {
+  font-size: 0.82rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+.holo-rank-sub {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.88;
+}
+
+.holo-rank-badge.rank-SSS {
+  border-color: rgba(253, 224, 71, 0.72);
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.35), rgba(180, 83, 9, 0.35));
+  color: #fef08a;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.38);
+}
+
+.holo-rank-badge.rank-SS {
+  border-color: rgba(251, 146, 60, 0.62);
+  background: linear-gradient(135deg, rgba(234, 88, 12, 0.32), rgba(124, 45, 18, 0.38));
+  color: #fed7aa;
+}
+
+.holo-rank-badge.rank-S {
+  border-color: rgba(226, 232, 240, 0.55);
+  background: rgba(148, 163, 184, 0.22);
+  color: #f8fafc;
+}
+
+.holo-rank-badge.rank-A {
+  border-color: rgba(196, 181, 253, 0.52);
+  background: rgba(139, 92, 246, 0.2);
+  color: #ede9fe;
+}
+
+.holo-rank-badge.rank-B {
+  border-color: rgba(168, 162, 158, 0.42);
+  background: rgba(120, 113, 108, 0.22);
+  color: #d6d3d1;
+}
+
+.holo-core-rank {
+  font-size: 0.92rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.holo-code-line {
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: rgba(248, 220, 118, 0.78);
+  letter-spacing: 0.04em;
+}
+
+.holo-back-link {
+  border: none;
+  background: transparent;
   padding: 0;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: rgba(250, 248, 243, 0.65);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.holo-back-link:hover {
+  color: #f8dc76;
 }
 
 
