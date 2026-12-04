@@ -4,11 +4,13 @@ import {
   CalendarDays,
   Compass,
   Download,
+  FileSpreadsheet,
   ListChecks,
   Moon,
   SlidersHorizontal,
   Sun,
   Trash2,
+  Trophy,
   Upload,
   Volume2,
   VolumeX,
@@ -20,6 +22,7 @@ interface SidebarProps {
   activeTab: ViewTab;
   onSelectTab: (tab: ViewTab) => void;
   reqCount: number;
+  showcaseCount: number;
   trashCount: number;
   unlockedCount: number;
   totalAchievements: number;
@@ -30,12 +33,15 @@ interface SidebarProps {
   onToggleMute: () => void;
   onExport: () => void;
   onImport: () => void;
+  onExportCsv: () => void;
+  onImportCsv: () => void;
 }
 
 export function Sidebar({
   activeTab,
   onSelectTab,
   reqCount,
+  showcaseCount,
   trashCount,
   unlockedCount,
   totalAchievements,
@@ -46,6 +52,8 @@ export function Sidebar({
   onToggleMute,
   onExport,
   onImport,
+  onExportCsv,
+  onImportCsv,
 }: SidebarProps) {
   const levelInfo = getLevelInfo(xp);
   const r = 18;
@@ -56,6 +64,12 @@ export function Sidebar({
     { id: 'requirements', label: '需求清單', icon: <ListChecks size={18} />, badge: String(reqCount) },
     { id: 'calendar', label: '月曆排程', icon: <CalendarDays size={18} /> },
     { id: 'analytics', label: '數據分析', icon: <BarChart3 size={18} /> },
+    {
+      id: 'showcase',
+      label: '3D 展示櫃',
+      icon: <Trophy size={18} />,
+      badge: showcaseCount > 0 ? String(showcaseCount) : undefined,
+    },
     { id: 'parameters', label: '參數管理', icon: <SlidersHorizontal size={18} /> },
     {
       id: 'achievements',
@@ -129,6 +143,17 @@ export function Sidebar({
         </div>
       </button>
 
+      <div className="sidebar-data-row">
+        <button type="button" className="sidebar-mini-btn" onClick={onExportCsv} title="匯出 Excel / CSV 報表">
+          <FileSpreadsheet size={13} />
+          <span>匯出 CSV</span>
+        </button>
+        <button type="button" className="sidebar-mini-btn" onClick={onImportCsv} title="從 CSV 批次匯入需求">
+          <Upload size={13} />
+          <span>匯入 CSV</span>
+        </button>
+      </div>
+
       <div className="sidebar-footer">
         <button
           id="toggle-theme-btn"
@@ -154,8 +179,8 @@ export function Sidebar({
           type="button"
           className="icon-btn"
           onClick={onExport}
-          title="匯出 JSON 備份"
-          aria-label="匯出資料"
+          title="匯出 JSON 完整備份"
+          aria-label="匯出 JSON 備份"
         >
           <Download size={17} />
         </button>
@@ -163,8 +188,8 @@ export function Sidebar({
           type="button"
           className="icon-btn"
           onClick={onImport}
-          title="匯入 JSON 備份"
-          aria-label="匯入資料"
+          title="還原 JSON 備份"
+          aria-label="還原 JSON 備份"
         >
           <Upload size={17} />
         </button>

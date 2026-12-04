@@ -1,4 +1,4 @@
-import type { AchievementDef, AppData } from '../types';
+import type { AchievementDef, AppData, RequirementTemplate } from '../types';
 
 export const ACHIEVEMENT_DEFS: AchievementDef[] = [
   {
@@ -154,6 +154,59 @@ export const COLOR_SWATCHES = [
   '#2E7D32',
 ];
 
+export const DEFAULT_TEMPLATES: RequirementTemplate[] = [
+  {
+    id: 'tpl-1',
+    name: '年度重點專案',
+    description: '高優先級 · 數金/核心跨系統 · 預設 21 天投產節奏',
+    priority: 'HIGH',
+    requestingUnitId: 'ru-1',
+    leadUnitId: 'lu-2',
+    coUnitIds: ['cu-1', 'cu-3'],
+    systemIds: ['sys-1', 'sys-2'],
+    tagIds: ['tag-5', 'tag-4'],
+    offsetDays: { SIT: 7, UAT: 14, PROD: 21 },
+  },
+  {
+    id: 'tpl-2',
+    name: '法遵合規例行調整',
+    description: '高優先級 · 風險/法遵協作 · 預設 14 天快速上線',
+    priority: 'HIGH',
+    requestingUnitId: 'ru-3',
+    leadUnitId: 'lu-3',
+    coUnitIds: ['cu-4', 'cu-1'],
+    systemIds: ['sys-3'],
+    tagIds: ['tag-1'],
+    offsetDays: { SIT: 5, UAT: 10, PROD: 14 },
+  },
+  {
+    id: 'tpl-3',
+    name: '系統體驗與效能優化',
+    description: '中優先級 · 單系統迭代 · 預設 18 天週期',
+    priority: 'MEDIUM',
+    requestingUnitId: 'ru-1',
+    leadUnitId: 'lu-2',
+    coUnitIds: ['cu-3'],
+    systemIds: ['sys-4'],
+    tagIds: ['tag-2', 'tag-3'],
+    offsetDays: { SIT: 6, UAT: 12, PROD: 18 },
+  },
+];
+
+function recentWorkdayIso(workdaysBack: number): string {
+  const d = new Date();
+  while (d.getDay() === 0 || d.getDay() === 6) {
+    d.setDate(d.getDate() - 1);
+  }
+  let left = workdaysBack;
+  while (left > 0) {
+    d.setDate(d.getDate() - 1);
+    if (d.getDay() !== 0 && d.getDay() !== 6) left -= 1;
+  }
+  d.setHours(10, 30, 0, 0);
+  return d.toISOString();
+}
+
 export const INITIAL_DATA: AppData = {
   requestingUnits: [
     { id: 'ru-1', code: 'DIG', name: '數位金融部' },
@@ -185,6 +238,7 @@ export const INITIAL_DATA: AppData = {
     { id: 'tag-4', name: '跨系統整合', color: '#C85A17' },
     { id: 'tag-5', name: '年度重點', color: '#B8860B' },
   ],
+  templates: DEFAULT_TEMPLATES,
   requirements: [
     {
       id: 'req-1',
@@ -206,12 +260,17 @@ export const INITIAL_DATA: AppData = {
         {
           id: 'n-1',
           content: 'SIT 已全數通過，資安弱掃報告無高風險項目。',
-          createdAt: '2026-11-27T10:15:00.000Z',
+          createdAt: recentWorkdayIso(2),
         },
         {
           id: 'n-2',
-          content: '待數金部確認 iOS 測試機型簽核。',
-          createdAt: '2026-12-03T06:40:00.000Z',
+          content: '與數金部完成 iOS 實機臉部辨識限額情境覆核。',
+          createdAt: recentWorkdayIso(1),
+        },
+        {
+          id: 'n-2b',
+          content: 'UAT 簽核文件已送出，準備排入下週變更窗口。',
+          createdAt: recentWorkdayIso(0),
         },
       ],
       order: 0,

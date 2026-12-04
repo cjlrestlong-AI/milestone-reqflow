@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { COLOR_SWATCHES } from '../data/seed';
+import { Check, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { COLOR_SWATCHES, DEFAULT_TEMPLATES } from '../data/seed';
 import type { AppData, ParameterCategory } from '../types';
 
 interface ParametersViewProps {
@@ -12,7 +12,10 @@ interface ParametersViewProps {
     payload: { name: string; code?: string; color?: string }
   ) => void;
   onDeleteParam: (category: ParameterCategory, id: string) => void;
+  onDeleteTemplate?: (tplId: string) => void;
 }
+
+type ParamTabKey = ParameterCategory | 'templates';
 
 const TABS: { key: ParameterCategory; label: string; hasCode: boolean; hasColor: boolean }[] = [
   { key: 'requestingUnits', label: '需求單位', hasCode: true, hasColor: false },
@@ -27,8 +30,9 @@ export function ParametersView({
   onAddParam,
   onUpdateParam,
   onDeleteParam,
+  onDeleteTemplate,
 }: ParametersViewProps) {
-  const [activeCat, setActiveCat] = useState<ParameterCategory>('requestingUnits');
+  const [activeCat, setActiveCat] = useState<ParamTabKey>('requestingUnits');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [color, setColor] = useState(COLOR_SWATCHES[0]);
@@ -38,8 +42,12 @@ export function ParametersView({
   const [editCode, setEditCode] = useState('');
   const [editColor, setEditColor] = useState(COLOR_SWATCHES[0]);
 
-  const currentTab = TABS.find((t) => t.key === activeCat)!;
-  const items = data[activeCat] as { id: string; name: string; code?: string; color?: string }[];
+  const templates = data.templates ?? DEFAULT_TEMPLATES;
+  const isTplTab = activeCat === 'templates';
+  const currentTab = TABS.find((t) => t.key === activeCat) ?? TABS[0];
+  const items = isTplTab
+    ? []
+    : (data[activeCat] as { id: string; name: string; code?: string; color?: string }[]);
 
   const getUsageCount = (id: string): number => {
     switch (activeCat) {
@@ -53,12 +61,14 @@ export function ParametersView({
         return data.requirements.filter((r) => r.systemIds.includes(id)).length;
       case 'tags':
         return data.requirements.filter((r) => r.tagIds.includes(id)).length;
+      default:
+        return 0;
     }
   };
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (isTplTab || !name.trim()) return;
     onAddParam(activeCat, {
       name: name.trim(),
       code: currentTab.hasCode ? code.trim().toUpperCase() : undefined,
@@ -76,7 +86,7 @@ export function ParametersView({
   };
 
   const saveEdit = () => {
-    if (!editingId || !editName.trim()) return;
+    if (isTplTab || !editingId || !editName.trim()) return;
     onUpdateParam(activeCat, editingId, {
       name: editName.trim(),
       code: currentTab.hasCode ? editCode.trim().toUpperCase() : undefined,
@@ -109,8 +119,64 @@ export function ParametersView({
             </button>
           );
         })}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isTplTab}
+          className={`btn btn-sm ${isTplTab ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => {
+            setActiveCat('templates');
+            setEditingId(null);
+          }}
+        >
+          <Sparkles size={13} />
+          <span>常用範本</span>
+          <span className="mono" style={{ opacity: 0.78, fontSize: '0.74rem' }}>
+            {templates.length}
+          </span>
+        </button>
       </div>
 
+      {isTplTab ? (
+        <div className="param-panel">
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
+            在「新增需求」視窗中可一鍵套用範本，或在填完表單後點擊「存為範本」建立新的常用範本。
+          </div>
+          {templates.length === 0 ? (
+            <div className="empty-state" style={{ padding: '28px 16px' }}>
+              尚無儲存的範本
+            </div>
+          ) : (
+            <div className="param-list">
+              {templates.map((tpl) => (
+                <div key={tpl.id} className="param-row">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span className={`prio-pill-inline pill-${tpl.priority}`}>
+                        {tpl.priority === 'HIGH' ? '高優先' : tpl.priority === 'MEDIUM' ? '中優先' : '低優先'}
+                      </span>
+                      <strong style={{ fontSize: '0.9rem' }}>{tpl.name}</strong>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      {tpl.description} · SIT +{tpl.offsetDays.SIT}天 / UAT +{tpl.offsetDays.UAT}天 / 投產 +{tpl.offsetDays.PROD}天
+                    </div>
+                  </div>
+                  {onDeleteTemplate && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => onDeleteTemplate(tpl.id)}
+                      title="刪除此範本"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="param-panel">
         <form className="param-add-row" onSubmit={handleAdd}>
           {currentTab.hasCode && (
@@ -265,6 +331,7 @@ export function ParametersView({
           })}
         </div>
       </div>
+      )}
     </div>
   );
 }

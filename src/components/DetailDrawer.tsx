@@ -1,5 +1,20 @@
-import { useState } from 'react';
-import { Check, Copy, Lock, Pencil, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Archive,
+  ArchiveRestore,
+  Camera,
+  Check,
+  Clock,
+  Copy,
+  Flame,
+  Lock,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   MILESTONE_META,
   MILESTONE_ORDER,
@@ -8,6 +23,7 @@ import {
   type Requirement,
 } from '../types';
 import { getLastCompletedStage, getNextStage } from '../utils/achievements';
+import { buildTimelineStory, getWorkdayRemarkStreak } from '../utils/momentum';
 
 interface DetailDrawerProps {
   req: Requirement;
@@ -16,6 +32,8 @@ interface DetailDrawerProps {
   onEdit: (req: Requirement) => void;
   onDuplicate: (reqId: string) => void;
   onDelete: (reqId: string) => void;
+  onToggleArchive?: (reqId: string) => void;
+  onOpenHonorCard?: (req: Requirement) => void;
   onAdvanceMilestone: (reqId: string, stage: MilestoneStage, cx: number, cy: number) => void;
   onUndoMilestone: (reqId: string, stage: MilestoneStage) => void;
   onUpdateMilestoneDates: (
@@ -34,6 +52,8 @@ export function DetailDrawer({
   onEdit,
   onDuplicate,
   onDelete,
+  onToggleArchive,
+  onOpenHonorCard,
   onAdvanceMilestone,
   onUndoMilestone,
   onUpdateMilestoneDates,
@@ -41,9 +61,13 @@ export function DetailDrawer({
   onDeleteNote,
 }: DetailDrawerProps) {
   const [noteInput, setNoteInput] = useState('');
+  const [drawerTab, setDrawerTab] = useState<'manage' | 'timeline'>('manage');
 
   const nextStage = getNextStage(req);
   const lastCompleted = getLastCompletedStage(req);
+  const isProd = !!req.milestones.PROD.completedAt;
+  const streak = useMemo(() => getWorkdayRemarkStreak(req), [req]);
+  const story = useMemo(() => buildTimelineStory(req), [req]);
 
   const reqUnit = data.requestingUnits.find((u) => u.id === req.requestingUnitId);
   const leadUnit = data.leadUnits.find((u) => u.id === req.leadUnitId);
@@ -69,6 +93,12 @@ export function DetailDrawer({
                 {req.priority === 'HIGH' ? '高優先' : req.priority === 'MEDIUM' ? '中優先' : '低優先'}
               </span>
               {req.code && <span className="req-code">{req.code}</span>}
+              {streak.isOnFire && (
+                <span className="fire-streak-badge" title={`已連續 ${streak.streak} 個工作日更新備註`}>
+                  <Flame size={12} />
+                  <span>連續推進 {streak.streak} 天</span>
+                </span>
+              )}
               {systems.map((s) => (
                 <span key={s.id} className="sys-pill">
                   <span className="tag-dot" style={{ background: s.color }} />
@@ -81,6 +111,26 @@ export function DetailDrawer({
             </h2>
           </div>
           <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+            {isProd && onOpenHonorCard && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => onOpenHonorCard(req)}
+                title="生成榮譽投產卡 PNG"
+              >
+                <Camera size={15} />
+              </button>
+            )}
+            {isProd && onToggleArchive && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => onToggleArchive(req.id)}
+                title={req.archivedAt ? '從展示櫃移回活躍清單' : '封存入庫 3D 展示櫃'}
+              >
+                {req.archivedAt ? <ArchiveRestore size={15} /> : <Archive size={15} />}
+              </button>
+            )}
             <button type="button" className="icon-btn" onClick={() => onDuplicate(req.id)} title="一鍵複製為新需求">
               <Copy size={15} />
             </button>
@@ -94,6 +144,24 @@ export function DetailDrawer({
               <X size={18} />
             </button>
           </div>
+        </div>
+
+        <div className="drawer-tabs">
+          <button
+            type="button"
+            className={`drawer-tab ${drawerTab === 'manage' ? 'active' : ''}`}
+            onClick={() => setDrawerTab('manage')}
+          >
+            節點與備註 ({req.notes.length})
+          </button>
+          <button
+            type="button"
+            className={`drawer-tab ${drawerTab === 'timeline' ? 'active' : ''}`}
+            onClick={() => setDrawerTab('timeline')}
+          >
+            <Clock size={13} />
+            <span>實戰時間軸 ({story.events.length})</span>
+          </button>
         </div>
 
         <div className="drawer-body" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -136,8 +204,62 @@ export function DetailDrawer({
             )}
           </div>
 
-          {/* Sequential 4-Stage Milestones Timeline */}
-          <section>
+          {drawerTab === 'timeline' ? (
+            <section className="timeline-story-wrap">
+              <div className="timeline-summary-row">
+                <div className="timeline-stat-box">
+                  <span>總歷時週期</span>
+                  <strong className="mono">{story.totalCycleDays !== null ? `${story.totalCycleDays} 天` : '進行中'}</strong>
+                </div>
+                <div className="timeline-stat-box">
+                  <span>交付節奏評估</span>
+                  <strong
+                    className={
+                      story.overallVariance
+                        ? `var-txt-${story.overallVariance.tone}`
+                        : ''
+                    }
+                  >
+                    {story.overallVariance ? story.overallVariance.text : '推進中'}
+                  </strong>
+                </div>
+                <div className="timeline-stat-box">
+                  <span>連續工作日備註</span>
+                  <strong className="mono">{streak.streak} 天 {streak.isOnFire ? '🔥' : ''}</strong>
+                </div>
+              </div>
+
+              {story.events.length === 0 ? (
+                <div className="empty-state" style={{ padding: '32px 16px' }}>
+                  尚無完成節點或備註事件，完成「需求提出」或寫下第一筆備註後即開始記錄實戰故事。
+                </div>
+              ) : (
+                <div className="timeline-track">
+                  {story.events.map((ev) => (
+                    <div key={ev.id} className={`timeline-node kind-${ev.kind} ${ev.stage === 'PROD' ? 'is-prod' : ''}`}>
+                      <div className="timeline-dot" />
+                      <div className="timeline-card">
+                        <div className="timeline-card-head">
+                          <span className="mono timeline-date">{ev.date}</span>
+                          {ev.durationDays !== null && ev.durationDays !== undefined && (
+                            <span className="timeline-dur-chip">耗時 {ev.durationDays} 天</span>
+                          )}
+                          {ev.variance && (
+                            <span className={`timeline-var-chip tone-${ev.variance.tone}`}>{ev.variance.text}</span>
+                          )}
+                        </div>
+                        <div className="timeline-card-title">{ev.title}</div>
+                        {ev.subtitle && <div className="timeline-card-sub mono">{ev.subtitle}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          ) : (
+            <>
+              {/* Sequential 4-Stage Milestones Timeline */}
+              <section>
             <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 10 }}>
               里程碑節點（依序解鎖）
             </div>
@@ -316,6 +438,8 @@ export function DetailDrawer({
               </div>
             )}
           </section>
+            </>
+          )}
         </div>
       </aside>
     </div>

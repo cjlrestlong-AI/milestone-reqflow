@@ -68,8 +68,26 @@ export interface Requirement {
   milestones: Record<MilestoneStage, MilestoneRecord>;
   notes: NoteItem[];
   deletedAt?: string | null;
+  archivedAt?: string | null;
   order: number;
   createdAt: string;
+}
+
+export interface RequirementTemplate {
+  id: string;
+  name: string;
+  description: string;
+  priority: Priority;
+  requestingUnitId: string;
+  leadUnitId: string;
+  coUnitIds: string[];
+  systemIds: string[];
+  tagIds: string[];
+  offsetDays: {
+    SIT: number;
+    UAT: number;
+    PROD: number;
+  };
 }
 
 export interface UnitItem {
@@ -124,10 +142,11 @@ export interface AppData {
   coUnits: UnitItem[];
   systems: SystemItem[];
   tags: TagItem[];
+  templates?: RequirementTemplate[];
   stats: UserStats;
 }
 
-export type ViewTab = 'requirements' | 'calendar' | 'analytics' | 'parameters' | 'achievements' | 'trash';
+export type ViewTab = 'requirements' | 'calendar' | 'analytics' | 'showcase' | 'parameters' | 'achievements' | 'trash';
 
 export type SortField = 'order' | 'code' | 'stage' | 'prodDate' | 'priority' | 'createdAt';
 export type SortDir = 'asc' | 'desc';

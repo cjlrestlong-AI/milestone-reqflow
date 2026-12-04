@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { BookmarkPlus, Sparkles, X } from 'lucide-react';
 import {
   MILESTONE_META,
   MILESTONE_ORDER,
@@ -7,7 +7,11 @@ import {
   type MilestoneStage,
   type Priority,
   type Requirement,
+  type RequirementTemplate,
 } from '../types';
+import { DEFAULT_TEMPLATES } from '../data/seed';
+import { todayYMD } from '../utils/achievements';
+import { addDaysYMD, daysBetweenYMD } from '../utils/momentum';
 
 interface RequirementModalProps {
   data: AppData;
@@ -27,6 +31,7 @@ interface RequirementModalProps {
     plannedDates: Record<MilestoneStage, string>;
     initialNote?: string;
   }) => void;
+  onSaveTemplate?: (tpl: Omit<RequirementTemplate, 'id'>) => void;
 }
 
 export function RequirementModal({
@@ -35,6 +40,7 @@ export function RequirementModal({
   defaultDate,
   onClose,
   onSave,
+  onSaveTemplate,
 }: RequirementModalProps) {
   const [code, setCode] = useState(editing?.code ?? '');
   const [title, setTitle] = useState(editing?.title ?? '');
@@ -56,6 +62,47 @@ export function RequirementModal({
   });
   const [initialNote, setInitialNote] = useState('');
   const [error, setError] = useState('');
+  const [tplSavedMsg, setTplSavedMsg] = useState(false);
+
+  const templates = data.templates ?? DEFAULT_TEMPLATES;
+
+  const applyTemplate = (tpl: RequirementTemplate) => {
+    const base = defaultDate || todayYMD();
+    setPriority(tpl.priority);
+    if (tpl.requestingUnitId) setRequestingUnitId(tpl.requestingUnitId);
+    if (tpl.leadUnitId) setLeadUnitId(tpl.leadUnitId);
+    setCoUnitIds([...tpl.coUnitIds]);
+    setSystemIds([...tpl.systemIds]);
+    setTagIds([...tpl.tagIds]);
+    setPlannedDates({
+      PROPOSED: base,
+      SIT: addDaysYMD(base, tpl.offsetDays.SIT),
+      UAT: addDaysYMD(base, tpl.offsetDays.UAT),
+      PROD: addDaysYMD(base, tpl.offsetDays.PROD),
+    });
+  };
+
+  const handleSaveAsTemplate = () => {
+    if (!onSaveTemplate) return;
+    const tplName = title.trim() || `自訂範本 ${templates.length + 1}`;
+    const base = plannedDates.PROPOSED || todayYMD();
+    const sitOff = plannedDates.SIT ? Math.max(1, daysBetweenYMD(base, plannedDates.SIT)) : 7;
+    const uatOff = plannedDates.UAT ? Math.max(sitOff + 1, daysBetweenYMD(base, plannedDates.UAT)) : 14;
+    const prodOff = plannedDates.PROD ? Math.max(uatOff + 1, daysBetweenYMD(base, plannedDates.PROD)) : 21;
+    onSaveTemplate({
+      name: tplName.slice(0, 18),
+      description: `${priority === 'HIGH' ? '高優' : priority === 'LOW' ? '低優' : '中優'} · 預設 ${prodOff} 天投產週期`,
+      priority,
+      requestingUnitId,
+      leadUnitId,
+      coUnitIds,
+      systemIds,
+      tagIds,
+      offsetDays: { SIT: sitOff, UAT: uatOff, PROD: prodOff },
+    });
+    setTplSavedMsg(true);
+    window.setTimeout(() => setTplSavedMsg(false), 2200);
+  };
 
   const toggleItem = (list: string[], id: string, setter: (next: string[]) => void) => {
     setter(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -107,6 +154,29 @@ export function RequirementModal({
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', flex: 1 }}>
           <div className="modal-body">
+            {!editing && templates.length > 0 && (
+              <div className="tpl-strip">
+                <div className="tpl-strip-title">
+                  <Sparkles size={13} />
+                  <span>一鍵套用常用範本（自動帶入單位、系統、標籤與預設工期）</span>
+                </div>
+                <div className="tpl-strip-pills">
+                  {templates.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      className="tpl-pill-btn"
+                      onClick={() => applyTemplate(tpl)}
+                      title={tpl.description}
+                    >
+                      <strong>{tpl.name}</strong>
+                      <span>+{tpl.offsetDays.PROD}天</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="form-grid">
               <div className="form-field">
                 <label className="form-label" htmlFor="req-code-input">
@@ -293,13 +363,28 @@ export function RequirementModal({
             </div>
           </div>
 
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
-              取消
-            </button>
-            <button id="save-req-btn" type="submit" className="btn btn-primary">
-              {editing ? '儲存變更' : '建立需求'}
-            </button>
+          <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
+            <div>
+              {onSaveTemplate && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleSaveAsTemplate}
+                  title="將目前的優先級、單位、系統、標籤與工期存為常用範本"
+                >
+                  <BookmarkPlus size={14} />
+                  <span>{tplSavedMsg ? '已存為範本 ✓' : '存為範本'}</span>
+                </button>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-secondary" onClick={onClose}>
+                取消
+              </button>
+              <button id="save-req-btn" type="submit" className="btn btn-primary">
+                {editing ? '儲存變更' : '建立需求'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

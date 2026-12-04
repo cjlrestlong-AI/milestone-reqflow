@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { AppData } from '../types';
 import { getCompletedCount } from '../utils/achievements';
+import { buildActivityHeatmap, type HeatmapCell } from '../utils/momentum';
 
 interface AnalyticsViewProps {
   data: AppData;
@@ -9,6 +10,8 @@ interface AnalyticsViewProps {
 export function AnalyticsView({ data }: AnalyticsViewProps) {
   const rs = useMemo(() => data.requirements.filter((r) => !r.deletedAt), [data.requirements]);
   const total = rs.length;
+  const heatmap = useMemo(() => buildActivityHeatmap(rs, 52), [rs]);
+  const [hoverCell, setHoverCell] = useState<HeatmapCell | null>(null);
 
   const stats = useMemo(() => {
     if (total === 0) return null;
@@ -244,6 +247,79 @@ export function AnalyticsView({ data }: AnalyticsViewProps) {
           <div className="kpi-sub">累計達成 {stats.completedNodes} 個節點</div>
         </div>
       </div>
+
+      {/* 365-Day Momentum Heatmap */}
+      <section className="chart-card heatmap-card">
+        <div className="heatmap-head">
+          <div>
+            <div className="chart-title" style={{ marginBottom: 4 }}>365 天每日推進熱力圖</div>
+            <div className="chart-sub">
+              過去一年共活躍 <strong>{heatmap.totalActiveDays}</strong> 天、累計{' '}
+              <strong>{heatmap.totalEvents}</strong> 次推進紀錄，最長連續工作日推進{' '}
+              <strong>{heatmap.longestWorkdayStreak}</strong> 天
+              {heatmap.totalProdDays > 0 && (
+                <>
+                  ，其中 <strong style={{ color: 'var(--gold)' }}>{heatmap.totalProdDays}</strong> 天閃耀黃金投產！
+                </>
+              )}
+            </div>
+          </div>
+          <div className="heatmap-legend">
+            <span>少</span>
+            <span className="hm-cell lv-0" />
+            <span className="hm-cell lv-1" />
+            <span className="hm-cell lv-2" />
+            <span className="hm-cell lv-3" />
+            <span className="hm-cell lv-4" />
+            <span>多</span>
+            <span className="hm-legend-sep" />
+            <span className="hm-cell is-prod" />
+            <span style={{ color: 'var(--gold)', fontWeight: 600 }}>投產日</span>
+          </div>
+        </div>
+
+        <div className="heatmap-scroll">
+          <div className="heatmap-months">
+            {heatmap.monthLabels.map((m) => (
+              <span
+                key={`${m.weekIdx}-${m.label}`}
+                className="heatmap-month-lbl mono"
+                style={{ gridColumnStart: m.weekIdx + 1 }}
+              >
+                {m.label}
+              </span>
+            ))}
+          </div>
+          <div className="heatmap-grid">
+            {heatmap.weeks.map((week, wi) => (
+              <div key={wi} className="heatmap-col">
+                {week.map((cell) => (
+                  <div
+                    key={cell.date}
+                    className={`hm-cell lv-${cell.level} ${cell.prodCount > 0 ? 'is-prod' : ''}`}
+                    onMouseEnter={() => setHoverCell(cell)}
+                    onMouseLeave={() => setHoverCell((prev) => (prev?.date === cell.date ? null : prev))}
+                    title={`${cell.date}：${cell.count} 次推進${cell.prodCount > 0 ? `（含 ${cell.prodCount} 筆正式投產！）` : ''}`}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="heatmap-foot mono">
+          {hoverCell ? (
+            <span>
+              <strong>{hoverCell.date}</strong> —{' '}
+              {hoverCell.count === 0
+                ? '無推進紀錄'
+                : `${hoverCell.count} 次推進${hoverCell.prodCount > 0 ? `（🏆 投產 ${hoverCell.prodCount} 筆）` : ''}：${hoverCell.details.join(' · ')}`}
+            </span>
+          ) : (
+            <span>將滑鼠移至任一日期格，即可檢視當日推進與投產明細</span>
+          )}
+        </div>
+      </section>
 
       <div className="analytics-grid">
         <div className="chart-card">

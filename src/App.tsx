@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
-import { ACHIEVEMENT_DEFS, INITIAL_DATA } from './data/seed';
+import { FileText, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { ACHIEVEMENT_DEFS, DEFAULT_TEMPLATES, INITIAL_DATA } from './data/seed';
 import {
   MILESTONE_META,
   type AchievementToastItem,
@@ -10,6 +10,7 @@ import {
   type ParameterCategory,
   type Priority,
   type Requirement,
+  type RequirementTemplate,
   type ViewTab,
 } from './types';
 import { evaluateAchievements, todayYMD } from './utils/achievements';
@@ -19,16 +20,20 @@ import {
   triggerAchievementConfetti,
   triggerMilestoneConfetti,
 } from './utils/celebrate';
+import { exportRequirementsCsv, parseRequirementsCsv } from './utils/momentum';
 import { Sidebar } from './components/Sidebar';
 import { RequirementsView } from './components/RequirementsView';
 import { CalendarView } from './components/CalendarView';
 import { ParametersView } from './components/ParametersView';
 import { AchievementsView } from './components/AchievementsView';
 import { AnalyticsView } from './components/AnalyticsView';
+import { ShowcaseView } from './components/ShowcaseView';
 import { TrashView } from './components/TrashView';
 import { RequirementModal } from './components/RequirementModal';
 import { DetailDrawer } from './components/DetailDrawer';
 import { RewardOverlay } from './components/RewardOverlay';
+import { CommandPalette } from './components/CommandPalette';
+import { WeeklyReportModal } from './components/WeeklyReportModal';
 
 const STORAGE_KEY = 'milestone_app_data_v1';
 
@@ -48,6 +53,7 @@ const VIEW_TITLES: Record<ViewTab, string> = {
   requirements: '需求清單',
   calendar: '月曆排程',
   analytics: '數據分析',
+  showcase: '3D 榮譽展示櫃',
   parameters: '參數管理',
   achievements: '成就殿堂',
   trash: '回收箱',
@@ -77,6 +83,9 @@ export function App() {
   const [modalDefaultDate, setModalDefaultDate] = useState<string | undefined>(undefined);
   const [selectedReqId, setSelectedReqId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [cmdkOpen, setCmdkOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportTargetReq, setReportTargetReq] = useState<Requirement | null>(null);
 
   // Gamified reward ephemeral states
   const [recentlyUnlockedKey, setRecentlyUnlockedKey] = useState<string | null>(null);
@@ -87,6 +96,19 @@ export function App() {
 
   const comboTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Global Cmd/Ctrl + K Command Palette shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdkOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     try {
@@ -558,18 +580,102 @@ export function App() {
     e.target.value = '';
   };
 
+  const handleImportCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result ?? '');
+      const imported = parseRequirementsCsv(text, data);
+      if (imported.length > 0) {
+        commitDataWithAchievements((prev) => ({
+          ...prev,
+          requirements: [...imported, ...prev.requirements],
+        }));
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  };
+
+  const handleToggleArchive = useCallback((reqId: string) => {
+    setData((prev) => ({
+      ...prev,
+      requirements: prev.requirements.map((r) =>
+        r.id === reqId ? { ...r, archivedAt: r.archivedAt ? null : new Date().toISOString() } : r
+      ),
+    }));
+  }, []);
+
+  const handleQuickCreate = useCallback(
+    (title: string, priority: Priority) => {
+      const today = todayYMD();
+      const newReq: Requirement = {
+        id: `req-${Date.now()}`,
+        code: '',
+        title,
+        priority,
+        requestingUnitId: data.requestingUnits[0]?.id ?? '',
+        leadUnitId: data.leadUnits[0]?.id ?? '',
+        coUnitIds: [],
+        systemIds: data.systems[0] ? [data.systems[0].id] : [],
+        tagIds: [],
+        milestones: {
+          PROPOSED: { plannedDate: today, completedAt: null },
+          SIT: { plannedDate: '', completedAt: null },
+          UAT: { plannedDate: '', completedAt: null },
+          PROD: { plannedDate: '', completedAt: null },
+        },
+        notes: [],
+        order: 0,
+        createdAt: new Date().toISOString(),
+      };
+      commitDataWithAchievements((prev) => ({
+        ...prev,
+        requirements: [
+          newReq,
+          ...prev.requirements.map((r, i) => ({ ...r, order: i + 1 })),
+        ],
+      }));
+      setActiveTab('requirements');
+    },
+    [data.requestingUnits, data.leadUnits, data.systems, commitDataWithAchievements]
+  );
+
+  const handleSaveTemplate = useCallback((tpl: Omit<RequirementTemplate, 'id'>) => {
+    const newTpl: RequirementTemplate = { ...tpl, id: `tpl-${Date.now()}` };
+    setData((prev) => ({
+      ...prev,
+      templates: [...(prev.templates ?? DEFAULT_TEMPLATES), newTpl],
+    }));
+  }, []);
+
+  const handleDeleteTemplate = useCallback((tplId: string) => {
+    setData((prev) => ({
+      ...prev,
+      templates: (prev.templates ?? DEFAULT_TEMPLATES).filter((t) => t.id !== tplId),
+    }));
+  }, []);
+
+  const handleOpenHonorCard = useCallback((req?: Requirement | null) => {
+    setReportTargetReq(req ?? null);
+    setReportModalOpen(true);
+  }, []);
+
   const handleResetDemo = () => {
     setData(INITIAL_DATA);
     setSelectedReqId(null);
     setConfirmDeleteId(null);
   };
 
-  const activeReqs = data.requirements.filter((r) => !r.deletedAt);
+  const activeReqs = data.requirements.filter((r) => !r.deletedAt && !r.archivedAt);
+  const allNonDeleted = data.requirements.filter((r) => !r.deletedAt);
+  const showcaseCount = allNonDeleted.filter((r) => !!r.milestones.PROD.completedAt).length;
   const trashCount = data.requirements.filter((r) => !!r.deletedAt).length;
   const selectedReq = selectedReqId ? data.requirements.find((r) => r.id === selectedReqId && !r.deletedAt) ?? null : null;
   const confirmDeleteReq = confirmDeleteId ? data.requirements.find((r) => r.id === confirmDeleteId) ?? null : null;
   const unlockedCount = Object.keys(data.stats.unlockedAchievements).length;
-  const prodDoneCount = activeReqs.filter((r) => !!r.milestones.PROD.completedAt).length;
+  const prodDoneCount = allNonDeleted.filter((r) => !!r.milestones.PROD.completedAt).length;
 
   return (
     <div className="app-shell">
@@ -577,6 +683,7 @@ export function App() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         reqCount={activeReqs.length}
+        showcaseCount={showcaseCount}
         trashCount={trashCount}
         unlockedCount={unlockedCount}
         totalAchievements={ACHIEVEMENT_DEFS.length}
@@ -587,6 +694,8 @@ export function App() {
         onToggleMute={() => setMuted((m) => !m)}
         onExport={handleExport}
         onImport={() => fileInputRef.current?.click()}
+        onExportCsv={() => exportRequirementsCsv(data)}
+        onImportCsv={() => csvInputRef.current?.click()}
       />
 
       <input
@@ -596,6 +705,13 @@ export function App() {
         style={{ display: 'none' }}
         onChange={handleImportFile}
       />
+      <input
+        ref={csvInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        style={{ display: 'none' }}
+        onChange={handleImportCsvFile}
+      />
 
       <div className="main-area">
         <header className="topbar">
@@ -603,12 +719,31 @@ export function App() {
             <h1 className="page-title">{VIEW_TITLES[activeTab]}</h1>
             {activeTab === 'requirements' && (
               <span className="page-meta">
-                {prodDoneCount}/{activeReqs.length} 已投產
+                {prodDoneCount}/{allNonDeleted.length} 已投產
               </span>
             )}
           </div>
 
           <div className="topbar-actions">
+            <button
+              type="button"
+              className="cmdk-trigger-btn"
+              onClick={() => setCmdkOpen(true)}
+              title="開啟命令面板極速搜尋或登記（Ctrl+K / ⌘K）"
+            >
+              <Search size={14} />
+              <span>極速登記…</span>
+              <kbd className="mono">⌘K</kbd>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => handleOpenHonorCard(null)}
+              title="一鍵生成週報文字與榮譽戰績卡 PNG"
+            >
+              <FileText size={14} />
+              <span>週報 / 榮譽卡</span>
+            </button>
             {activeTab === 'parameters' && (
               <button
                 type="button"
@@ -654,6 +789,8 @@ export function App() {
               onPatchReq={handlePatchReq}
               onDuplicateReq={handleDuplicateReq}
               onDeleteReq={handleRequestDeleteReq}
+              onToggleArchive={handleToggleArchive}
+              onOpenHonorCard={(req) => handleOpenHonorCard(req)}
               onReorderReqs={handleReorderReqs}
               onOpenNew={() => {
                 setEditingReq(null);
@@ -678,12 +815,22 @@ export function App() {
 
           {activeTab === 'analytics' && <AnalyticsView data={data} />}
 
+          {activeTab === 'showcase' && (
+            <ShowcaseView
+              data={data}
+              onSelectReq={(req) => setSelectedReqId(req.id)}
+              onToggleArchive={handleToggleArchive}
+              onOpenHonorCard={(req) => handleOpenHonorCard(req)}
+            />
+          )}
+
           {activeTab === 'parameters' && (
             <ParametersView
               data={data}
               onAddParam={handleAddParam}
               onUpdateParam={handleUpdateParam}
               onDeleteParam={handleDeleteParam}
+              onDeleteTemplate={handleDeleteTemplate}
             />
           )}
 
@@ -704,6 +851,7 @@ export function App() {
             setModalDefaultDate(undefined);
           }}
           onSave={handleSaveRequirement}
+          onSaveTemplate={handleSaveTemplate}
         />
       )}
 
@@ -718,11 +866,39 @@ export function App() {
           }}
           onDuplicate={handleDuplicateReq}
           onDelete={handleRequestDeleteReq}
+          onToggleArchive={handleToggleArchive}
+          onOpenHonorCard={(req) => handleOpenHonorCard(req)}
           onAdvanceMilestone={handleAdvanceMilestone}
           onUndoMilestone={handleUndoMilestone}
           onUpdateMilestoneDates={handleUpdateMilestoneDates}
           onAddNote={handleAddNote}
           onDeleteNote={handleDeleteNote}
+        />
+      )}
+
+      {cmdkOpen && (
+        <CommandPalette
+          data={data}
+          theme={theme}
+          onClose={() => setCmdkOpen(false)}
+          onSelectTab={setActiveTab}
+          onSelectReq={(req) => setSelectedReqId(req.id)}
+          onQuickCreate={handleQuickCreate}
+          onOpenReport={() => handleOpenHonorCard(null)}
+          onExportJson={handleExport}
+          onExportCsv={() => exportRequirementsCsv(data)}
+          onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+        />
+      )}
+
+      {reportModalOpen && (
+        <WeeklyReportModal
+          data={data}
+          initialReq={reportTargetReq}
+          onClose={() => {
+            setReportModalOpen(false);
+            setReportTargetReq(null);
+          }}
         />
       )}
 

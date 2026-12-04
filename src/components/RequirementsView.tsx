@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Archive,
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  Camera,
   Check,
+  Clock,
   Copy,
+  Flame,
   GripVertical,
   Kanban,
   LayoutList,
   MessageSquare,
   MoreHorizontal,
   Pencil,
+  Radar,
   Search,
   Sparkles,
   Trash2,
@@ -26,6 +32,7 @@ import {
   type SortField,
 } from '../types';
 import { getCompletedCount, getNextStage } from '../utils/achievements';
+import { computeFocusRadar, getWorkdayRemarkStreak } from '../utils/momentum';
 import { MilestoneStepper } from './MilestoneStepper';
 
 interface RequirementsViewProps {
@@ -44,6 +51,8 @@ interface RequirementsViewProps {
   onPatchReq: (reqId: string, patch: Partial<Requirement>) => void;
   onDuplicateReq: (reqId: string) => void;
   onDeleteReq: (reqId: string) => void;
+  onToggleArchive?: (reqId: string) => void;
+  onOpenHonorCard?: (req: Requirement) => void;
   onReorderReqs: (orderedIds: string[]) => void;
   onOpenNew: () => void;
 }
@@ -91,6 +100,8 @@ export function RequirementsView({
   onPatchReq,
   onDuplicateReq,
   onDeleteReq,
+  onToggleArchive,
+  onOpenHonorCard,
   onReorderReqs,
   onOpenNew,
 }: RequirementsViewProps) {
@@ -131,7 +142,12 @@ export function RequirementsView({
   const sysMap = useMemo(() => new Map(data.systems.map((s) => [s.id, s])), [data.systems]);
   const tagMap = useMemo(() => new Map(data.tags.map((t) => [t.id, t])), [data.tags]);
 
-  const activeReqs = useMemo(() => data.requirements.filter((r) => !r.deletedAt), [data.requirements]);
+  const activeReqs = useMemo(
+    () => data.requirements.filter((r) => !r.deletedAt && !r.archivedAt),
+    [data.requirements]
+  );
+
+  const radar = useMemo(() => computeFocusRadar(activeReqs), [activeReqs]);
 
   const stageCounts = useMemo(() => {
     const counts = { PROPOSED: 0, SIT: 0, UAT: 0, PROD: 0 };
@@ -376,8 +392,80 @@ export function RequirementsView({
     setBoardHoverCol(null);
   };
 
+  const hasRadarAlerts =
+    radar.prodThisWeek.length > 0 ||
+    radar.upcomingStages.length > 0 ||
+    radar.stalledHigh.length > 0 ||
+    radar.onFireReqs.length > 0;
+
   return (
     <div>
+      {/* Today Focus / Countdown Radar Banner */}
+      {hasRadarAlerts && (
+        <div className="focus-radar-bar" role="region" aria-label="今日焦點雷達">
+          <div className="focus-radar-title">
+            <Radar size={14} />
+            <span>今日焦點雷達</span>
+          </div>
+          <div className="focus-radar-chips">
+            {radar.onFireReqs.map(({ req, streak }) => (
+              <button
+                key={`fire-${req.id}`}
+                type="button"
+                className="radar-chip chip-fire"
+                onClick={() => onSelectReq(req)}
+                title="點擊檢視此燃燒推進中的需求"
+              >
+                <Flame size={12} />
+                <span>
+                  {req.code || req.title.slice(0, 10)} 連續推進 <strong>{streak}</strong> 個工作天
+                </span>
+              </button>
+            ))}
+            {radar.prodThisWeek.length > 0 && (
+              <button
+                type="button"
+                className="radar-chip chip-prod"
+                onClick={() => onSelectReq(radar.prodThisWeek[0])}
+                title={radar.prodThisWeek.map((r) => r.title).join('、')}
+              >
+                <Sparkles size={12} />
+                <span>
+                  本週即將投產 <strong>{radar.prodThisWeek.length}</strong> 筆
+                </span>
+              </button>
+            )}
+            {radar.upcomingStages.slice(0, 2).map(({ req, stage, daysLeft }) => (
+              <button
+                key={`up-${req.id}-${stage}`}
+                type="button"
+                className="radar-chip chip-soon"
+                onClick={() => onSelectReq(req)}
+              >
+                <Clock size={12} />
+                <span>
+                  {req.code || req.title.slice(0, 9)} {MILESTONE_META[stage].short}{' '}
+                  <strong>{daysLeft < 0 ? `已逾期 ${Math.abs(daysLeft)} 天` : daysLeft === 0 ? '今天到期' : `剩 ${daysLeft} 天`}</strong>
+                </span>
+              </button>
+            ))}
+            {radar.stalledHigh.slice(0, 2).map(({ req, idleDays }) => (
+              <button
+                key={`stall-${req.id}`}
+                type="button"
+                className="radar-chip chip-warn"
+                onClick={() => onSelectReq(req)}
+              >
+                <AlertTriangle size={12} />
+                <span>
+                  高優靜止 {idleDays} 天：{req.code || req.title.slice(0, 10)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Compact 4-stage quick summary strip */}
       <div className="stage-strip">
         {(
@@ -722,16 +810,32 @@ export function RequirementsView({
               );
             };
 
+            const streak = getWorkdayRemarkStreak(req);
+
             return (
               <article
                 key={req.id}
                 data-req-id={req.id}
                 className={`req-card prio-${req.priority} ${isProd ? 'is-prod' : ''} ${
-                  hasOpenPopover ? 'menu-open' : ''
-                } ${recentlyProdId === req.id ? 'just-prod' : ''}`}
+                  streak.isOnFire ? 'is-on-fire' : ''
+                } ${hasOpenPopover ? 'menu-open' : ''} ${recentlyProdId === req.id ? 'just-prod' : ''}`}
               >
                 <div className="card-foil-clip">
                   <span className={`corner-ribbon ribbon-${req.priority}`}>{PRIO_LABEL[req.priority]}</span>
+                  {streak.isOnFire && (
+                    <div className="card-fire-aura" aria-hidden="true">
+                      <span className="fire-base-glow" />
+                      <span className="fire-lick f1" />
+                      <span className="fire-lick f2" />
+                      <span className="fire-lick f3" />
+                      <span className="fire-lick f4" />
+                      <span className="fire-lick f5" />
+                      <span className="fire-spark s1" />
+                      <span className="fire-spark s2" />
+                      <span className="fire-spark s3" />
+                      <span className="fire-spark s4" />
+                    </div>
+                  )}
                 </div>
                 <div className="req-left">
                   <div
@@ -867,6 +971,12 @@ export function RequirementsView({
                     <div className="req-info" onClick={() => onSelectReq(req)}>
                       <div className="req-head">
                         {req.code && <span className="req-code">{req.code}</span>}
+                        {streak.isOnFire && (
+                          <span className="fire-streak-badge" title={`連續 ${streak.streak} 個工作日有備註推進`}>
+                            <Flame size={11} />
+                            <span>連推 {streak.streak} 天</span>
+                          </span>
+                        )}
                         {req.systemIds.map((sid) => {
                           const sys = sysMap.get(sid);
                           if (!sys) return null;
@@ -948,6 +1058,32 @@ export function RequirementsView({
                   </button>
                   {openMenuId === req.id && (
                     <div className="action-popover" onClick={(e) => e.stopPropagation()}>
+                      {isProd && onOpenHonorCard && (
+                        <button
+                          type="button"
+                          className="popover-item"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            onOpenHonorCard(req);
+                          }}
+                        >
+                          <Camera size={13} />
+                          <span>榮譽投產卡 PNG</span>
+                        </button>
+                      )}
+                      {isProd && onToggleArchive && (
+                        <button
+                          type="button"
+                          className="popover-item"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            onToggleArchive(req.id);
+                          }}
+                        >
+                          <Archive size={13} />
+                          <span>封存入 3D 展示櫃</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="popover-item"
