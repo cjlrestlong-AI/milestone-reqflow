@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MILESTONE_META, type MilestoneStage } from '../types';
 import { todayYMD } from '../utils/achievements';
 import { playWheelTick } from '../utils/celebrate';
@@ -39,6 +39,7 @@ export function IosDateWheel({
 }: IosDateWheelProps) {
   const done = !!completedAt;
   const [kind, setKind] = useState<'planned' | 'actual'>(done ? 'actual' : 'planned');
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const lastTickRef = useRef(0);
 
   const activeKind = kind === 'actual' && done ? 'actual' : 'planned';
@@ -46,36 +47,51 @@ export function IosDateWheel({
   const { y, m, d } = parseYMD(curStr);
   const maxD = daysInMonth(y, m);
 
+  const stateRef = useRef({ y, m, d, activeKind, curStr, onChange });
+  stateRef.current = { y, m, d, activeKind, curStr, onChange };
+
   const applyPart = (part: 'y' | 'm' | 'd', newVal: number) => {
-    let ny = y;
-    let nm = m;
-    let nd = d;
-    const beforeVal = part === 'y' ? y : part === 'm' ? m : d;
+    const s = stateRef.current;
+    let ny = s.y;
+    let nm = s.m;
+    let nd = s.d;
+    const beforeVal = part === 'y' ? s.y : part === 'm' ? s.m : s.d;
     if (part === 'y') ny = Math.min(2032, Math.max(2023, newVal));
     if (part === 'm') nm = Math.min(12, Math.max(1, newVal));
     if (part === 'd') nd = Math.min(daysInMonth(ny, nm), Math.max(1, newVal));
     const afterVal = part === 'y' ? ny : part === 'm' ? nm : nd;
-    if (afterVal !== beforeVal || !curStr) {
+    if (afterVal !== beforeVal || !s.curStr) {
       playWheelTick();
     }
     const nextYmd = formatYMD(ny, nm, nd);
-    if (activeKind === 'actual') onChange({ completedAt: nextYmd });
-    else onChange({ plannedDate: nextYmd });
+    if (s.activeKind === 'actual') s.onChange({ completedAt: nextYmd });
+    else s.onChange({ plannedDate: nextYmd });
   };
 
-  const handleWheel = (e: React.WheelEvent, part: 'y' | 'm' | 'd', curVal: number) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const now = performance.now();
-    if (now - lastTickRef.current < 55) return;
-    lastTickRef.current = now;
-    applyPart(part, curVal + (e.deltaY > 0 ? 1 : -1));
-  };
+  // Native non-passive wheel listener prevents background page scroll jitter & flashing
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const now = performance.now();
+      if (now - lastTickRef.current < 50) return;
+      lastTickRef.current = now;
+      const col = (e.target as HTMLElement | null)?.closest('[data-wheel-part]') as HTMLElement | null;
+      const part = (col?.dataset.wheelPart as 'y' | 'm' | 'd' | undefined) ?? 'd';
+      const s = stateRef.current;
+      const curVal = part === 'y' ? s.y : part === 'm' ? s.m : s.d;
+      applyPart(part, curVal + (e.deltaY > 0 ? 1 : -1));
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, []);
 
   const renderCol = (part: 'y' | 'm' | 'd', val: number, min: number, max: number, suffix: string) => {
     const offsets = [-2, -1, 0, 1, 2];
     return (
-      <div className="ios-wheel-col" onWheel={(e) => handleWheel(e, part, val)}>
+      <div className="ios-wheel-col" data-wheel-part={part}>
         {offsets.map((off) => {
           const v = val + off;
           if (v < min || v > max) {
@@ -103,7 +119,10 @@ export function IosDateWheel({
         <button
           type="button"
           className={`ios-date-tab ${activeKind === 'planned' ? 'active' : ''}`}
-          onClick={() => setKind('planned')}
+          onClick={() => {
+            playWheelTick();
+            setKind('planned');
+          }}
         >
           預計{MILESTONE_META[stage].short}日
         </button>
@@ -111,13 +130,16 @@ export function IosDateWheel({
           type="button"
           className={`ios-date-tab ${activeKind === 'actual' ? 'active' : ''}`}
           disabled={!done}
-          onClick={() => setKind('actual')}
+          onClick={() => {
+            playWheelTick();
+            setKind('actual');
+          }}
         >
           實際完成日
         </button>
       </div>
 
-      <div className="ios-wheel-stage" title="滑鼠滾輪上下滑動或點擊選擇">
+      <div ref={stageRef} className="ios-wheel-stage" title="滑鼠滾輪上下滑動或點擊選擇">
         <div className="ios-wheel-highlight" />
         <div className="ios-wheel-mask-top" />
         <div className="ios-wheel-mask-bot" />
@@ -132,9 +154,11 @@ export function IosDateWheel({
             type="button"
             className="btn btn-ghost btn-sm"
             style={{ height: 24, padding: '0 7px', fontSize: '0.72rem' }}
-            onClick={() =>
-              activeKind === 'actual' ? onChange({ completedAt: todayYMD() }) : onChange({ plannedDate: todayYMD() })
-            }
+            onClick={() => {
+              playWheelTick();
+              if (activeKind === 'actual') onChange({ completedAt: todayYMD() });
+              else onChange({ plannedDate: todayYMD() });
+            }}
           >
             今天
           </button>
@@ -142,9 +166,11 @@ export function IosDateWheel({
             type="button"
             className="btn btn-ghost btn-sm"
             style={{ height: 24, padding: '0 7px', fontSize: '0.72rem', color: 'var(--text-muted)' }}
-            onClick={() =>
-              activeKind === 'actual' ? onChange({ completedAt: null }) : onChange({ plannedDate: '' })
-            }
+            onClick={() => {
+              playWheelTick();
+              if (activeKind === 'actual') onChange({ completedAt: null });
+              else onChange({ plannedDate: '' });
+            }}
           >
             清除
           </button>

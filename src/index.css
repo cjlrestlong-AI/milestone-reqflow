@@ -2417,7 +2417,6 @@ body.is-reordering {
   box-shadow: var(--shadow-lg);
   padding: 10px;
   z-index: 70;
-  animation: fadeIn 0.12s ease;
   user-select: none;
 }
 
