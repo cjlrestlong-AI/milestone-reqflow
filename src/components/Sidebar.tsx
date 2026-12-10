@@ -2,7 +2,6 @@ import {
   Award,
   BarChart3,
   CalendarDays,
-  Compass,
   Download,
   FileSpreadsheet,
   ListChecks,
@@ -15,6 +14,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import logoMarkDark from '../assets/logo-mark.png';
+import logoMarkLight from '../assets/logo-mark-black.png';
 import { getLevelInfo } from '../data/seed';
 import type { ViewTab } from '../types';
 
@@ -88,12 +89,14 @@ export function Sidebar({
   return (
     <aside className="sidebar" aria-label="主導覽">
       <div className="sidebar-brand">
-        <div className="brand-mark">
-          <Compass size={17} strokeWidth={2.3} />
-        </div>
+        <img
+          src={theme === 'dark' ? logoMarkDark : logoMarkLight}
+          alt="股票組需求管理 Logo"
+          className="brand-logo-img"
+        />
         <div className="brand-text">
-          <div className="brand-name">Milestone</div>
-          <div className="brand-sub">需求里程碑工作台</div>
+          <div className="brand-name">股票組需求管理</div>
+          <div className="brand-sub">Milestone 工作台</div>
         </div>
       </div>
 
