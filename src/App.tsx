@@ -22,6 +22,7 @@ import {
 } from './utils/celebrate';
 import { exportRequirementsCsv, parseRequirementsCsv } from './utils/momentum';
 import {
+  extractSyncFromWindowHash,
   getLocalUpdatedAt,
   loadSyncConfig,
   pullCloudGist,
@@ -104,6 +105,12 @@ export function App() {
     loadSyncConfig() ? 'synced' : 'idle'
   );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadSyncConfig()?.lastSyncedAt ?? null);
+  const [syncToast, setSyncToast] = useState<string | null>(null);
+
+  const showSyncToast = useCallback((msg: string) => {
+    setSyncToast(msg);
+    window.setTimeout(() => setSyncToast((prev) => (prev === msg ? null : prev)), 4200);
+  }, []);
 
   // Gamified reward ephemeral states
   const [recentlyUnlockedKey, setRecentlyUnlockedKey] = useState<string | null>(null);
@@ -133,7 +140,7 @@ export function App() {
 
   // Pull latest cloud data if newer than local
   const pullLatestFromCloud = useCallback(
-    async (cfg: CloudSyncConfig, force = false) => {
+    async (cfg: CloudSyncConfig, force = false, silent = true) => {
       try {
         setSyncState('syncing');
         const remote = await pullCloudGist(cfg);
@@ -142,6 +149,9 @@ export function App() {
           skipNextPushRef.current = true;
           setLocalUpdatedAt(remote.updatedAt);
           setData(remote.data);
+          if (!silent) {
+            showSyncToast('已透過專屬連結完成配對，並自動同步最新資料！');
+          }
         }
         setLastSyncedAt(remote.updatedAt);
         saveSyncConfig({ ...cfg, lastSyncedAt: remote.updatedAt });
@@ -150,8 +160,29 @@ export function App() {
         setSyncState('error');
       }
     },
-    []
+    [showSyncToast]
   );
+
+  // Magic Sync Bookmark URL auto-pairing (#sync=MSYNC:...)
+  useEffect(() => {
+    const applyHashSync = () => {
+      const decoded = extractSyncFromWindowHash();
+      if (!decoded) return;
+      const cfg: CloudSyncConfig = { token: decoded.token, gistId: decoded.gistId };
+      saveSyncConfig(cfg);
+      setSyncConfig(cfg);
+      // Immediately scrub hash from address bar so token never lingers in history
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {
+        // ignore
+      }
+      void pullLatestFromCloud(cfg, true, false);
+    };
+    applyHashSync();
+    window.addEventListener('hashchange', applyHashSync);
+    return () => window.removeEventListener('hashchange', applyHashSync);
+  }, [pullLatestFromCloud]);
 
   // Auto-pull on mount, tab focus, and every 60s when sync is enabled
   useEffect(() => {
@@ -1117,6 +1148,13 @@ export function App() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {syncToast && (
+        <div className="sync-toast" role="status">
+          <Cloud size={15} />
+          <span>{syncToast}</span>
         </div>
       )}
 

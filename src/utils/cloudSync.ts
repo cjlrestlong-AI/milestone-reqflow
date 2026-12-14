@@ -58,9 +58,22 @@ export function encodePairingCode(cfg: CloudSyncConfig): string {
   return `MSYNC:${btoa(unescape(encodeURIComponent(json)))}`;
 }
 
-export function decodePairingCode(code: string): { token: string; gistId: string } | null {
+export function buildMagicSyncUrl(cfg: CloudSyncConfig): string {
+  const code = encodePairingCode(cfg);
+  const base =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://cjlrestlong-ai.github.io/milestone-reqflow/';
+  return `${base}#sync=${encodeURIComponent(code)}`;
+}
+
+export function decodePairingCode(input: string): { token: string; gistId: string } | null {
   try {
-    const clean = code.trim();
+    let clean = input.trim();
+    const hashMatch = clean.match(/#sync=([^&\s]+)/i);
+    if (hashMatch) {
+      clean = decodeURIComponent(hashMatch[1]);
+    }
     const b64 = clean.startsWith('MSYNC:') ? clean.slice(6).trim() : clean;
     const json = decodeURIComponent(escape(atob(b64)));
     const parsed = JSON.parse(json) as { t?: string; g?: string };
@@ -71,6 +84,13 @@ export function decodePairingCode(code: string): { token: string; gistId: string
   } catch {
     return null;
   }
+}
+
+export function extractSyncFromWindowHash(): { token: string; gistId: string } | null {
+  if (typeof window === 'undefined') return null;
+  const hash = window.location.hash || '';
+  if (!hash.includes('sync=')) return null;
+  return decodePairingCode(hash);
 }
 
 function authHeaders(token: string) {
