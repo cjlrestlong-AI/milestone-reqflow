@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { Cloud, CloudOff, FileText, Plus, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { ACHIEVEMENT_DEFS, DEFAULT_TEMPLATES, INITIAL_DATA } from './data/seed';
 import {
   MILESTONE_META,
@@ -21,6 +21,15 @@ import {
   triggerMilestoneConfetti,
 } from './utils/celebrate';
 import { exportRequirementsCsv, parseRequirementsCsv } from './utils/momentum';
+import {
+  getLocalUpdatedAt,
+  loadSyncConfig,
+  pullCloudGist,
+  pushCloudGist,
+  saveSyncConfig,
+  setLocalUpdatedAt,
+  type CloudSyncConfig,
+} from './utils/cloudSync';
 import { Sidebar } from './components/Sidebar';
 import { RequirementsView } from './components/RequirementsView';
 import { CalendarView } from './components/CalendarView';
@@ -34,6 +43,7 @@ import { DetailDrawer } from './components/DetailDrawer';
 import { RewardOverlay } from './components/RewardOverlay';
 import { CommandPalette } from './components/CommandPalette';
 import { WeeklyReportModal } from './components/WeeklyReportModal';
+import { CloudSyncModal } from './components/CloudSyncModal';
 
 const STORAGE_KEY = 'milestone_app_data_v1';
 
@@ -87,6 +97,14 @@ export function App() {
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportTargetReq, setReportTargetReq] = useState<Requirement | null>(null);
 
+  // Cross-device Cloud Sync (GitHub Private Gist)
+  const [syncConfig, setSyncConfig] = useState<CloudSyncConfig | null>(() => loadSyncConfig());
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>(() =>
+    loadSyncConfig() ? 'synced' : 'idle'
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadSyncConfig()?.lastSyncedAt ?? null);
+
   // Gamified reward ephemeral states
   const [recentlyUnlockedKey, setRecentlyUnlockedKey] = useState<string | null>(null);
   const [recentlyProdId, setRecentlyProdId] = useState<string | null>(null);
@@ -97,6 +115,9 @@ export function App() {
   const comboTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
+  const isFirstDataRenderRef = useRef(true);
+  const skipNextPushRef = useRef(false);
+  const pushTimerRef = useRef<number | null>(null);
 
   // Global Cmd/Ctrl + K Command Palette shortcut
   useEffect(() => {
@@ -110,13 +131,95 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // Pull latest cloud data if newer than local
+  const pullLatestFromCloud = useCallback(
+    async (cfg: CloudSyncConfig, force = false) => {
+      try {
+        setSyncState('syncing');
+        const remote = await pullCloudGist(cfg);
+        const localTs = getLocalUpdatedAt();
+        if (force || !localTs || remote.updatedAt > localTs) {
+          skipNextPushRef.current = true;
+          setLocalUpdatedAt(remote.updatedAt);
+          setData(remote.data);
+        }
+        setLastSyncedAt(remote.updatedAt);
+        saveSyncConfig({ ...cfg, lastSyncedAt: remote.updatedAt });
+        setSyncState('synced');
+      } catch {
+        setSyncState('error');
+      }
+    },
+    []
+  );
+
+  // Auto-pull on mount, tab focus, and every 60s when sync is enabled
+  useEffect(() => {
+    if (!syncConfig) return;
+    void pullLatestFromCloud(syncConfig, false);
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void pullLatestFromCloud(syncConfig, false);
+      }
+    };
+    const onFocus = () => {
+      void pullLatestFromCloud(syncConfig, false);
+    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void pullLatestFromCloud(syncConfig, false);
+      }
+    }, 60000);
+
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [syncConfig?.token, syncConfig?.gistId, pullLatestFromCloud]);
+
+  // Persist to localStorage & debounced auto-push to cloud on local edits
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
       // ignore quota error
     }
-  }, [data]);
+
+    if (isFirstDataRenderRef.current) {
+      isFirstDataRenderRef.current = false;
+      return;
+    }
+
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      return;
+    }
+
+    const editedAt = new Date().toISOString();
+    setLocalUpdatedAt(editedAt);
+
+    if (!syncConfig) return;
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    setSyncState('syncing');
+    pushTimerRef.current = window.setTimeout(async () => {
+      try {
+        const { updatedAt } = await pushCloudGist(syncConfig, data, editedAt);
+        setLastSyncedAt(updatedAt);
+        saveSyncConfig({ ...syncConfig, lastSyncedAt: updatedAt });
+        setSyncState('synced');
+      } catch {
+        setSyncState('error');
+      }
+    }, 1500);
+
+    return () => {
+      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    };
+  }, [data, syncConfig]);
 
   useEffect(() => {
     if (theme === 'dark') {
@@ -727,6 +830,39 @@ export function App() {
           <div className="topbar-actions">
             <button
               type="button"
+              className={`sync-pill-btn ${
+                !syncConfig ? '' : syncState === 'error' ? 'is-error' : 'is-synced'
+              }`}
+              onClick={() => setSyncModalOpen(true)}
+              title={
+                syncConfig
+                  ? `跨電腦雲端同步已開啟（上次同步：${lastSyncedAt ? new Date(lastSyncedAt).toLocaleTimeString('zh-TW') : '—'}）`
+                  : '開啟跨電腦雲端自動同步（GitHub 私人 Gist）'
+              }
+            >
+              {syncState === 'syncing' ? (
+                <RefreshCw size={13} className="spin-icon" />
+              ) : syncConfig ? (
+                syncState === 'error' ? (
+                  <CloudOff size={14} />
+                ) : (
+                  <Cloud size={14} />
+                )
+              ) : (
+                <CloudOff size={14} />
+              )}
+              <span>
+                {!syncConfig
+                  ? '雲端同步'
+                  : syncState === 'syncing'
+                    ? '同步中…'
+                    : syncState === 'error'
+                      ? '同步異常'
+                      : '已同步'}
+              </span>
+            </button>
+            <button
+              type="button"
               className="cmdk-trigger-btn"
               onClick={() => setCmdkOpen(true)}
               title="開啟命令面板極速搜尋或登記（Ctrl+K / ⌘K）"
@@ -898,6 +1034,40 @@ export function App() {
           onClose={() => {
             setReportModalOpen(false);
             setReportTargetReq(null);
+          }}
+        />
+      )}
+
+      {syncModalOpen && (
+        <CloudSyncModal
+          config={syncConfig}
+          data={data}
+          lastSyncedAt={lastSyncedAt}
+          onClose={() => setSyncModalOpen(false)}
+          onConfigSaved={(cfg) => {
+            saveSyncConfig(cfg);
+            setSyncConfig(cfg);
+            setLastSyncedAt(cfg.lastSyncedAt ?? new Date().toISOString());
+            setSyncState('synced');
+          }}
+          onDisconnect={() => {
+            saveSyncConfig(null);
+            setSyncConfig(null);
+            setLastSyncedAt(null);
+            setSyncState('idle');
+          }}
+          onApplyRemoteData={(remoteData, updatedAt) => {
+            skipNextPushRef.current = true;
+            setLocalUpdatedAt(updatedAt);
+            setData(remoteData);
+            setLastSyncedAt(updatedAt);
+            setSyncState('synced');
+          }}
+          onManualSyncDone={(updatedAt) => {
+            setLocalUpdatedAt(updatedAt);
+            setLastSyncedAt(updatedAt);
+            if (syncConfig) saveSyncConfig({ ...syncConfig, lastSyncedAt: updatedAt });
+            setSyncState('synced');
           }}
         />
       )}

@@ -4409,3 +4409,93 @@ body.is-reordering {
   border-color: var(--border-strong);
   color: var(--text-primary);
 }
+
+/* ============================================================================
+   9. CLOUD SYNC TOPBAR PILL & MODAL
+   ============================================================================ */
+.sync-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sync-pill-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.sync-pill-btn.is-synced {
+  border-color: rgba(31, 138, 112, 0.35);
+  color: #1f8a70;
+}
+
+.sync-pill-btn.is-error {
+  border-color: rgba(180, 60, 74, 0.45);
+  color: #b43c4a;
+}
+
+.sync-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1f8a70;
+  box-shadow: 0 0 0 3px rgba(31, 138, 112, 0.2);
+  flex-shrink: 0;
+}
+
+.spin-icon {
+  animation: syncSpin 1s linear infinite;
+}
+
+@keyframes syncSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.sync-status-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.sync-status-card.connected {
+  background: rgba(31, 138, 112, 0.08);
+  border-color: rgba(31, 138, 112, 0.28);
+}
+
+.sync-pair-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-strong);
+}
+
+.sync-alert {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.sync-alert.error {
+  background: rgba(180, 60, 74, 0.1);
+  border: 1px solid rgba(180, 60, 74, 0.28);
+  color: #b43c4a;
+}
+
+.sync-alert.success {
+  background: rgba(31, 138, 112, 0.1);
+  border: 1px solid rgba(31, 138, 112, 0.28);
+  color: #1f8a70;
+}
